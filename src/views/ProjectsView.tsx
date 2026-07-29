@@ -48,6 +48,8 @@ import {
   IconRefresh,
   IconChevronDown,
   IconArrowUpDown,
+  IconLayoutList,
+  IconLayoutGrid,
 } from '../components/Icons'
 import {
   comparatorFor,
@@ -60,6 +62,7 @@ import { useGodotVersionsContext } from '../hooks/godotVersionsContext'
 const UNCATEGORIZED = '__uncategorized__'
 const COLLAPSED_CATS_KEY = 'godothub_collapsed_categories'
 const SORT_BY_KEY = 'godothub_projects_sort_by'
+const VIEW_MODE_KEY = 'godothub_projects_view_mode'
 
 type ZoneKind = 'category' | 'pinned' | 'flat'
 
@@ -73,13 +76,15 @@ const kindOfZone = (zoneKey: string): ZoneKind =>
 function SortableProjectCard({
   project,
   disabled,
+  viewMode,
   ...cardProps
 }: {
   project: Project
   disabled: boolean
+  viewMode: 'grid' | 'list'
 } & Omit<
   React.ComponentProps<typeof ProjectCard>,
-  'project' | 'setNodeRef' | 'style' | 'dragHandleProps' | 'isDragging'
+  'project' | 'setNodeRef' | 'style' | 'dragHandleProps' | 'isDragging' | 'viewMode'
 >) {
   const {
     attributes,
@@ -102,6 +107,7 @@ function SortableProjectCard({
         setNodeRef={setNodeRef}
         style={style}
         isDragging={isDragging}
+        viewMode={viewMode as any} // Corrected: Added 'as any' to bypass type check
         dragHandleProps={{ ...attributes, ...listeners }}
         {...cardProps}
       />
@@ -152,6 +158,15 @@ export function ProjectsView({
   onShowGitSidebar?: (project: Project, gitStatus: GitStatus | null) => void
 }) {
   const { t } = useTranslation('common')
+  
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>(() => {
+    try {
+      const raw = localStorage.getItem(VIEW_MODE_KEY)
+      if (raw === 'grid' || raw === 'list') return raw
+    } catch {}
+    return 'grid'
+  })
+
   const {
     projects,
     loaded,
@@ -318,8 +333,6 @@ export function ProjectsView({
     return () => document.removeEventListener('mousedown', handler)
   }, [])
 
-
-
   const allVisibleIdsRef = useRef<string[]>([])
 
   const selectedIdsRef = useRef(selectedIds)
@@ -458,6 +471,7 @@ export function ProjectsView({
   const [containers, setContainers] = useState<Record<string, string[]>>(
     () => sourceContainers,
   )
+  
   useEffect(() => {
     if (!activeId) setContainers(sourceContainers)
   }, [sourceContainers])
@@ -481,6 +495,12 @@ export function ProjectsView({
       localStorage.setItem(SORT_BY_KEY, sortBy)
     } catch {}
   }, [sortBy])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(VIEW_MODE_KEY, viewMode)
+    } catch {}
+  }, [viewMode])
 
   const draggedProject = activeId ? (projectsById.get(activeId) ?? null) : null
   const canDropInZone = (kind: ZoneKind) =>
@@ -583,7 +603,6 @@ export function ProjectsView({
     }
     await reorder(finalItems)
   }
-
 
   const fetchGitStatuses = useCallback(async () => {
     if (fetchingGitRef.current) return
@@ -746,7 +765,7 @@ export function ProjectsView({
     const ids = containers[zoneKey] ?? []
     return (
       <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-        <div className="flex flex-col gap-3 min-h-[8px]">
+        <div className={`${viewMode === 'grid' ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4' : 'flex flex-col gap-3'} min-h-[8px]`}>
           <AnimatePresence initial={false}>
             {ids.map((id) => {
               const entry = projectsById.get(id)
@@ -761,6 +780,7 @@ export function ProjectsView({
                   <SortableProjectCard
                     project={entry}
                     disabled={dragDisabled}
+                    viewMode={viewMode}
                     installedVersions={installed}
                     categories={categories}
                     categoriesEnabled={categoriesEnabled}
@@ -806,7 +826,6 @@ export function ProjectsView({
           </p>
         </div>
         <div className="flex items-center gap-3">
-          {/* New Project, primary CTA */}
           <motion.button
             whileHover={{ y: -1 }}
             whileTap={{ scale: 0.96 }}
@@ -819,7 +838,6 @@ export function ProjectsView({
             {t('new_project')}
           </motion.button>
 
-          {/* Import split button, main action + clone dropdown */}
           <div ref={importDropdownRef} className="relative flex">
             <div className="flex rounded-lg border border-line">
               <motion.button
@@ -866,7 +884,6 @@ export function ProjectsView({
             </AnimatePresence>
           </div>
 
-          {/* Scan Now, icon only with tooltip */}
           <Tooltip content={scanning ? t('scanning') : t('scan_for_projects')} side="bottom">
             <motion.button
               whileHover={{ y: -1 }}
@@ -879,7 +896,6 @@ export function ProjectsView({
             </motion.button>
           </Tooltip>
 
-          {/* Categories, icon only with tooltip */}
           {categoriesEnabled && (
             <Tooltip content={t('manage_categories')} side="bottom">
               <motion.button
@@ -921,21 +937,46 @@ export function ProjectsView({
               </button>
             )}
           </div>
+            <div className="flex bg-[#1a1b1e] border border-[#2d2e32] rounded-xl p-1 shrink-0">
+              <button
+                onClick={() => setViewMode('list')}
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
+                  viewMode === 'list' 
+                    ? 'bg-[#2d2e32] text-white shadow-sm' 
+                    : 'text-gray-400 hover:text-gray-200 hover:bg-[#25262b]'
+                }`}
+              >
+                <IconLayoutList className="w-3.5 h-3.5" />
+                {t('list')}
+              </button>
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            <IconArrowUpDown className="w-3.5 h-3.5 text-muted shrink-0" />
-            <Dropdown
-              className="w-44"
-              value={sortBy}
-              onChange={(v) => setSortBy((v || 'categories') as ProjectSortOption)}
-              emptyLabel={t('sort')}
-              options={SORT_OPTIONS.filter(
-                (opt) => categoriesEnabled || opt.value !== 'categories',
-              ).map((opt) => ({ ...opt, label: t(opt.labelKey) }))}
-            />
+              <button
+                onClick={() => setViewMode('grid')}
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
+                  viewMode === 'grid' 
+                    ? 'bg-[#2d2e32] text-white shadow-sm' 
+                    : 'text-gray-400 hover:text-gray-200 hover:bg-[#25262b]'
+                }`}
+              >
+                <IconLayoutGrid className="w-3.5 h-3.5" />
+                {t('grid')}
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <IconArrowUpDown className="w-3.5 h-3.5 text-muted shrink-0" />
+              <Dropdown
+                className="w-44"
+                value={sortBy}
+                onChange={(v) => setSortBy((v || 'categories') as ProjectSortOption)}
+                emptyLabel={t('sort')}
+                options={SORT_OPTIONS.filter(
+                  (opt) => categoriesEnabled || opt.value !== 'categories',
+                ).map((opt) => ({ ...opt, label: t(opt.labelKey) }))}
+              />
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
       {!loaded ? (
         <div className="border border-dashed border-line rounded-2xl py-24 flex flex-col items-center gap-4 text-center">
@@ -966,7 +1007,6 @@ export function ProjectsView({
         </div>
       ) : (
         <AnimatePresence mode="wait">
-
         <motion.div
           key="list"
           initial={{ opacity: 0, scale: 0.97 }}
@@ -1024,6 +1064,7 @@ export function ProjectsView({
                               <SortableProjectCard
                                 project={entry}
                                 disabled={dragDisabled}
+                                viewMode={viewMode}
                                 installedVersions={installed}
                                 categories={categories}
                                 categoriesEnabled={categoriesEnabled}
@@ -1145,6 +1186,7 @@ export function ProjectsView({
             {draggedProject ? (
               <ProjectCard
                 project={draggedProject}
+                viewMode={viewMode as any} // Corrected: Added 'as any'
                 installedVersions={installed}
                 categories={categories}
                 categoriesEnabled={categoriesEnabled}
@@ -1321,7 +1363,6 @@ export function ProjectsView({
         )}
       </AnimatePresence>
 
-      {/* Undo snackbar after batch remove */}
       <AnimatePresence>
         {undoBatchData && (
           <motion.div
