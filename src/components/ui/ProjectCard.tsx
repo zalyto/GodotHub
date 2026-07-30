@@ -1,4 +1,3 @@
-// src/components/ui/ProjectCard.tsx
 import { useEffect, useRef, useState, memo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -26,6 +25,7 @@ interface Props {
   categories: Category[]
   categoriesEnabled?: boolean
   launchWithConsole?: boolean
+  viewMode?: 'grid' | 'list'
   onRemove: () => void
   onDelete: () => void
   onVersionChange: (tag: string) => void
@@ -46,21 +46,6 @@ interface Props {
   setNodeRef?: (node: HTMLElement | null) => void
   style?: React.CSSProperties
   dragHandleProps?: Record<string, unknown>
-}
-
-const TAG_COLORS = [
-  '#457ff2', '#f28b45', '#45c97f', '#e74c8a', '#a855f7',
-  '#22d3ee', '#f59e0b', '#ef4444', '#10b981', '#6366f1',
-  '#ec4899', '#14b8a6', '#f97316', '#8b5cf6', '#06b6d4',
-  '#84cc16', '#d946ef', '#0ea5e9', '#eab308', '#3b82f6',
-]
-
-function tagColor(tag: string): string {
-  let hash = 0
-  for (let i = 0; i < tag.length; i++) {
-    hash = tag.charCodeAt(i) + ((hash << 5) - hash)
-  }
-  return TAG_COLORS[Math.abs(hash) % TAG_COLORS.length]
 }
 
 function getInitials(name: string): string {
@@ -95,6 +80,7 @@ export const ProjectCard = memo(function ProjectCard({
   setNodeRef,
   style,
   dragHandleProps,
+  viewMode = 'grid',
   lastOpenedTimeFormat = '12h',
   lastOpenedDateFormat = 'DD-MM-YYYY',
   categoriesEnabled = true,
@@ -110,17 +96,12 @@ export const ProjectCard = memo(function ProjectCard({
   const versionInstalled = Boolean(boundVersion)
   const supportsConsole = boundVersion?.supports_console ?? false
   const consoleIsDefault = supportsConsole && launchWithConsole
-  const [confirmAction, setConfirmAction] = useState<
-    'remove' | 'delete' | null
-  >(null)
+  const [confirmAction, setConfirmAction] = useState<'remove' | 'delete' | null>(null)
   const [templateSaveOpen, setTemplateSaveOpen] = useState(false)
   const [templateName, setTemplateName] = useState('')
   const [templateDesc, setTemplateDesc] = useState('')
   const [templateBusy, setTemplateBusy] = useState(false)
-  const [contextMenu, setContextMenu] = useState<{
-    x: number
-    y: number
-  } | null>(null)
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null)
   const [showLaunchArgs, setShowLaunchArgs] = useState(false)
   const [cardMoreOpen, setCardMoreOpen] = useState(false)
   const [cardMoreUp, setCardMoreUp] = useState(false)
@@ -191,6 +172,7 @@ export const ProjectCard = memo(function ProjectCard({
     }
   }
 
+  // Dialogs + templates
   const dialogs = (
     <>
       {confirmAction === 'remove' && (
@@ -297,18 +279,29 @@ export const ProjectCard = memo(function ProjectCard({
       </AnimatePresence>
     </>
   )
+
+  // root card motion layoutId for morphing between grid/list
+  const rootLayoutId = `project-card-${project.id}`
+  const imageLayoutId = `project-image-${project.id}`
+
+  // --- NEW: width class so grid cards are roughly square and don't stretch ---
+  // adjust this value if you want slightly smaller/larger squares (w-64, w-72, w-80, or custom w-[300px])
+  const widthClass = 'w-full'
+
   return (
     <>
-      <div
+      <motion.div
+        layout
+        layoutId={rootLayoutId}
         ref={setNodeRef}
         style={style}
         onContextMenu={(e) => {
           e.preventDefault()
           setContextMenu({ x: e.clientX, y: e.clientY })
         }}
-        className={`group relative border p-3 rounded-xl bg-surface transition-all duration-200 ${
+        className={`${widthClass} group relative rounded-xl transition-all duration-200 ${
           isDragging
-            ? 'opacity-40 border-line scale-[1.02] shadow-lg shadow-black/30'
+            ? 'opacity-40 scale-[1.02] shadow-lg shadow-black/30'
             : selected
               ? 'border-accent ring-1 ring-accent/30 bg-accent/5'
               : draggable
@@ -316,43 +309,46 @@ export const ProjectCard = memo(function ProjectCard({
                 : 'border-line hover:border-accent-dim'
         }`}
       >
-            {/* Selection checkbox */}
-            {onToggleSelect && (
-              <div className="absolute top-2.5 left-2.5 z-10">
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    onToggleSelect()
-                  }}
-                  className={`focus-ring cursor-pointer w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all duration-150 ${
-                    selected
-                      ? 'bg-accent border-accent text-white scale-100 opacity-100'
-                      : 'border-muted/40 bg-black/20 opacity-0 group-hover:opacity-100 group-hover:scale-100 scale-75 hover:border-accent/60'
-                  }`}
-                  aria-label={selected ? t('project_deselect_aria') : t('project_select_aria')}
-                >
-                  {selected && <IconCheckCircle className="w-3.5 h-3.5" fill="currentColor" />}
-                </button>
-              </div>
-            )}
+        {/* Selection checkbox (shared) */}
+        {onToggleSelect && (
+          <div className="absolute top-2.5 left-2.5 z-10">
+            <button
+              onClick={(e) => {
+                e.stopPropagation()
+                onToggleSelect()
+              }}
+              className={`focus-ring cursor-pointer w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all duration-150 ${
+                selected
+                  ? 'bg-accent border-accent text-white scale-100 opacity-100'
+                  : 'border-muted/40 bg-black/20 opacity-0 group-hover:opacity-100 group-hover:scale-100 scale-75 hover:border-accent/60'
+              }`}
+              aria-label={selected ? t('project_deselect_aria') : t('project_select_aria')}
+            >
+              {selected && <IconCheckCircle className="w-3.5 h-3.5" fill="currentColor" />}
+            </button>
+          </div>
+        )}
 
-            {/* Version warning indicator */}
-            {versionWarning && (
-              <Tooltip
-                content={
-                  versionWarning === 'not_found'
-                    ? t('project_version_warning_not_found', { version: project.godot_version })
-                    : t('project_version_warning_mismatch', { version: project.godot_version })
-                }
-                side="top"
-              >
-                <div className="absolute top-2.5 right-2.5 z-10">
-                  <IconAlertTriangle className="w-4 h-4 text-amber" />
-                </div>
-              </Tooltip>
-            )}
+        {/* Version warning indicator (shared, reposition depending on view) */}
+        {versionWarning && viewMode === 'list' && (
+          <Tooltip
+            content={
+              versionWarning === 'not_found'
+                ? t('project_version_warning_not_found', { version: project.godot_version })
+                : t('project_version_warning_mismatch', { version: project.godot_version })
+            }
+            side="top"
+          >
+            <div className="absolute top-2.5 right-2.5 z-10">
+              <IconAlertTriangle className="w-4 h-4 text-amber" />
+            </div>
+          </Tooltip>
+        )}
 
-            <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-xl isolate">
+        {/* List view (keep previous layout behaviour) */}
+        {viewMode === 'list' ? (
+          <motion.div layout className={`border p-3 rounded-xl bg-surface ${isDragging ? 'border-line' : 'border-line'}`}>
+            <div className="pointer-events-none absolute inset-0 overflow-clip rounded-xl">
               {icon ? (
                 <img
                   src={icon}
@@ -385,7 +381,8 @@ export const ProjectCard = memo(function ProjectCard({
                 </span>
               )}
             </div>
-            <div className={`flex items-center gap-3.5 min-w-0${onToggleSelect && !draggable ? ' pl-8' : ''}`}>
+
+            <div className="flex items-start gap-3.5 min-w-0">
               {draggable && (
                 <span
                   {...dragHandleProps}
@@ -395,57 +392,36 @@ export const ProjectCard = memo(function ProjectCard({
                 </span>
               )}
               <div className="min-w-0 flex-1">
-                <div className="flex items-center">
-                  <span
-                    className="overflow-hidden inline-flex items-center transition-all duration-150 max-w-0 group-hover:max-w-[22px] mr-0 group-hover:mr-1.5"
-                    style={{ transitionTimingFunction: 'cubic-bezier(0.34, 1.56, 0.64, 1)' }}
-                  >
-                    <button
-                      onClick={onTogglePin}
-                      aria-label={project.pinned ? t('project_unpin_aria') : t('project_pin_aria')}
-                      className={`icon-wiggle focus-ring cursor-pointer shrink-0 p-1 rounded-md transition-colors ${
-                        project.pinned
-                          ? 'text-accent-bright opacity-100'
-                          : 'text-muted/40 opacity-0 group-hover:opacity-100 hover:text-muted hover:bg-raised'
-                      }`}
-                    >
-                      <IconPin
-                        className="w-3.5 h-3.5"
-                        fill={project.pinned ? 'currentColor' : 'none'}
-                      />
-                    </button>
-                  </span>
+                <div className="flex items-center gap-1.5">
                   <h3 className="font-display font-medium ml-1 text-xl truncate">
                     {displayName}
                   </h3>
-                  <div className="flex items-center gap-1.5 shrink-0 ml-1.5 overflow-x-auto scrollbar-none max-w-[320px]">
-                    {project.tags?.map((tag) => {
-                      const color = tagColor(tag)
-                      return (
-                        <span
-                          key={tag}
-                          className="inline-flex items-center px-2 py-0.5 rounded-full font-mono text-[10px] font-medium tracking-tight shrink-0"
-                          style={{
-                            backgroundColor: `${color}18`,
-                            color: color,
-                          }}
-                        >
-                          {tag}
-                        </span>
-                      )
-                    })}
-                  </div>
-                </div>
                   <button
-                    type="button"
-                    onClick={openFolder}
-                    className="text-[11px] px-3 py-1.5 mb-1 bg-base rounded-md text-muted font-mono truncate block w-fit text-left hover:text-accent-bright cursor-pointer transition-colors"
+                    onClick={(e) => { e.stopPropagation(); onTogglePin() }}
+                    aria-label={project.pinned ? t('project_unpin_aria') : t('project_pin_aria')}
+                    className={`icon-wiggle focus-ring cursor-pointer shrink-0 p-1 rounded-md transition-colors ${
+                      project.pinned
+                        ? 'text-accent-bright opacity-100'
+                        : 'text-muted/40 opacity-0 group-hover:opacity-100 hover:text-muted hover:bg-raised'
+                    }`}
                   >
-                    {project.path}
+                    <IconPin
+                      className="w-3.5 h-3.5"
+                      fill={project.pinned ? 'currentColor' : 'none'}
+                    />
                   </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={openFolder}
+                  className="text-[11px] px-3 py-1.5 mb-1 bg-base rounded-md text-muted font-mono truncate block w-fit text-left hover:text-accent-bright cursor-pointer transition-colors"
+                >
+                  {project.path}
+                </button>
               </div>
             </div>
-            <div className="flex items-center gap-2.5 flex-wrap justify-between">
+
+            <div className="flex items-center gap-2.5 flex-wrap justify-between mt-3">
               <div className="flex items-center gap-2.5 ml-8 flex-wrap min-w-0">
                 {lastOpenedLabel && (
                   <Tooltip content={t('project_last_opened_tooltip', { label: lastOpenedLabel })}>
@@ -602,7 +578,230 @@ export const ProjectCard = memo(function ProjectCard({
                 </div>
               </div>
             </div>
-      </div>
+          </motion.div>
+        ) : (
+          // Grid view: modern card with top image and lower info area
+          <motion.div layout className="overflow-hidden rounded-xl bg-surface border border-line shadow-sm">
+            <motion.div
+              layoutId={imageLayoutId}
+              className="relative h-36 md:h-44 bg-gradient-to-b from-[#0f1720] to-[#0b0d10] overflow-hidden"
+            >
+              {icon ? (
+                <img
+                  src={icon}
+                  alt={`${displayName} icon`}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center bg-gradient-to-b from-gray-800 to-gray-900">
+                  <span className="font-display font-black text-4xl text-muted">
+                    {getInitials(displayName)}
+                  </span>
+                </div>
+              )}
+
+              {/* Git badge top-left */}
+              {gitStatus?.is_repo && (
+                <div className="absolute top-3 left-3 z-10">
+                  <Tooltip
+                    content={
+                      gitStatus.has_uncommitted
+                        ? t('project_git_dirty_tooltip', { branch: gitStatus.branch ?? 'HEAD' })
+                        : t('project_git_clean_tooltip', { branch: gitStatus.branch ?? 'HEAD' })
+                    }
+                    side="top"
+                  >
+                    <div
+                      onClick={(e) => { e.stopPropagation(); onShowGitSidebar?.() }}
+                      className={`inline-flex items-center gap-2 px-2 py-0.5 rounded-full text-[11px] font-medium cursor-pointer select-none ${
+                        gitStatus.has_uncommitted ? 'bg-amber/10 text-amber border border-amber/30' : 'bg-black/60 text-white'
+                      }`}
+                    >
+                      <IconGitBranch className="w-3 h-3" />
+                      <span className="leading-none">{(gitStatus.branch ?? 'HEAD').slice(0, 12)}</span>
+                    </div>
+                  </Tooltip>
+                </div>
+              )}
+
+              {/* Version warning for grid */}
+              {versionWarning && (
+                <Tooltip
+                  content={
+                    versionWarning === 'not_found'
+                      ? t('project_version_warning_not_found', { version: project.godot_version })
+                      : t('project_version_warning_mismatch', { version: project.godot_version })
+                  }
+                  side="top"
+                >
+                  <div className="absolute top-3 right-3 z-10">
+                    <IconAlertTriangle className="w-4 h-4 text-amber" />
+                  </div>
+                </Tooltip>
+              )}
+            </motion.div>
+
+            <div className="p-4 flex flex-col gap-3">
+              <div className="flex items-start gap-3">
+                <div className="min-w-0 flex-1">
+                  <h3 className="font-display font-semibold text-lg truncate">
+                    {displayName}
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={openFolder}
+                    className="text-[11px] mt-1 block text-muted font-mono truncate hover:text-accent-bright"
+                  >
+                    {project.path}
+                  </button>
+                </div>
+
+                <div className="flex items-start gap-2">
+                  <button
+                    onClick={(e) => { e.stopPropagation(); onTogglePin() }}
+                    aria-label={project.pinned ? t('project_unpin_aria') : t('project_pin_aria')}
+                    className={`focus-ring cursor-pointer shrink-0 p-1 rounded-md transition-colors ${
+                      project.pinned
+                        ? 'text-accent-bright'
+                        : 'text-muted/40 hover:text-muted'
+                    }`}
+                  >
+                    <IconPin className="w-4 h-4" fill={project.pinned ? 'currentColor' : 'none'} />
+                  </button>
+
+                  <div ref={cardMoreRef} className="relative">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        const btnRect = cardMoreRef.current?.getBoundingClientRect()
+                        if (btnRect) {
+                          setCardMoreUp(window.innerHeight - btnRect.bottom < 210)
+                        }
+                        setCardMoreOpen((prev) => !prev)
+                      }}
+                      className="focus-ring cursor-pointer p-2 rounded-md text-muted hover:text-ink transition-colors"
+                      aria-label={t('project_more_aria')}
+                    >
+                      <IconMore className="w-5 h-5" />
+                    </button>
+
+                    <AnimatePresence>
+                      {cardMoreOpen && (
+                        <motion.div
+                          initial={{ opacity: 0, y: cardMoreUp ? 6 : -6, scale: 0.98 }}
+                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          exit={{ opacity: 0, y: cardMoreUp ? 6 : -6, scale: 0.98 }}
+                          transition={{ duration: 0.12 }}
+                          className={`absolute right-0 z-30 ${cardMoreUp ? 'bottom-full mb-1 origin-bottom' : 'mt-1 origin-top'} min-w-44 rounded-xl border border-line bg-surface shadow-2xl p-1.5`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => { setCardMoreOpen(false); onOpenProperties?.() }}
+                            className="w-full flex items-center cursor-pointer gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-ink hover:bg-raised transition-colors"
+                          >
+                            <IconHardDrive className="w-3.5 h-3.5 text-muted" />
+                            {t('project_card_project_size')}
+                          </button>
+                          <div className="h-px bg-line my-1" />
+                          <button
+                            type="button"
+                            onClick={() => { setCardMoreOpen(false); setTemplateSaveOpen(true) }}
+                            className="w-full flex items-center cursor-pointer gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-ink hover:bg-raised transition-colors"
+                          >
+                            <IconCopy className="w-3.5 h-3.5 text-muted" />
+                            {t('project_card_save_template')}
+                          </button>
+                          <div className="h-px bg-line my-1" />
+                          <button
+                            type="button"
+                            onClick={() => { setCardMoreOpen(false); setConfirmAction('remove') }}
+                            className="w-full flex items-center cursor-pointer gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-ink hover:bg-raised transition-colors"
+                          >
+                            <IconX className="w-3.5 h-3.5 text-muted" />
+                            {t('project_card_remove_library')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => { setCardMoreOpen(false); setConfirmAction('delete') }}
+                            className="w-full flex items-center cursor-pointer gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-danger hover:bg-danger/10 transition-colors"
+                          >
+                            <IconTrash className="w-3.5 h-3.5" />
+                            {t('project_card_delete_files')}
+                          </button>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 flex-wrap">
+                {/* categories/tags */}
+                {project.tags?.map((tag) => (
+                  <span key={tag} className="inline-flex items-center gap-2 px-2 py-0.5 rounded-full bg-raised border border-line text-xs text-muted">
+                    {tag}
+                  </span>
+                ))}
+
+                {categoriesEnabled && project.category && (
+                  <span className="inline-flex items-center gap-2 px-2 py-0.5 rounded-full bg-raised border border-line text-xs text-muted">
+                    <span className="w-2 h-2 rounded-full" style={{ backgroundColor: categories.find(c => c.name === project.category)?.color ?? '#949ba4' }} />
+                    {project.category}
+                  </span>
+                )}
+
+                <div className="ml-auto flex items-center gap-2">
+                  <span className="inline-flex items-center px-2 py-1 rounded-md bg-black/60 text-xs font-medium text-white">
+                    {project.godot_version}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3 mt-2">
+                <SplitButton
+                  label={t('open_project')}
+                  icon={IconPlay}
+                  disabled={!versionInstalled}
+                  onClick={() => launchProject()}
+                  menuLabel={t('more_launch_options')}
+                  items={[
+                    {
+                      label: t('open_project'),
+                      icon: IconPlay,
+                      badge: consoleIsDefault
+                        ? undefined
+                        : t('launch_default_badge'),
+                      onClick: () => launchProject(false),
+                    },
+                    ...(supportsConsole
+                      ? [
+                          {
+                            label: t('open_with_console'),
+                            icon: IconTerminal,
+                            badge: consoleIsDefault
+                              ? t('launch_default_badge')
+                              : undefined,
+                            onClick: () => launchProject(true),
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
+
+                <div className="ml-auto flex items-center gap-2">
+                  <Tooltip content={lastOpenedLabel ? t('project_last_opened_tooltip', { label: lastOpenedLabel }) : ''}>
+                    <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-raised border border-line text-[11px] text-muted">
+                      <IconClock className="w-3 h-3" />
+                      {lastOpenedLabel}
+                    </span>
+                  </Tooltip>
+                </div>
+              </div>
+            </div>
+          </motion.div>
+        )}
+
+      </motion.div>
 
       {dialogs}
 

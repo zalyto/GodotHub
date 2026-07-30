@@ -20,6 +20,7 @@ import {
   SortableContext,
   useSortable,
   verticalListSortingStrategy,
+  rectSortingStrategy,
   arrayMove,
   sortableKeyboardCoordinates,
 } from '@dnd-kit/sortable'
@@ -763,9 +764,10 @@ export function ProjectsView({
 
   const renderCards = (zoneKey: string) => {
     const ids = containers[zoneKey] ?? []
+    const strategy = viewMode === 'grid' ? rectSortingStrategy : verticalListSortingStrategy
     return (
-      <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-        <div className={`${viewMode === 'grid' ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4' : 'flex flex-col gap-3'} min-h-[8px]`}>
+      <SortableContext items={ids} strategy={strategy}>
+        <div className={`min-h-[8px] ${viewMode === 'grid' ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4' : 'flex flex-col gap-3'}`}>
           <AnimatePresence initial={false}>
             {ids.map((id) => {
               const entry = projectsById.get(id)
@@ -1032,7 +1034,6 @@ export function ProjectsView({
         >
           <div className="flex flex-col gap-8">
             {(containers.__pinned__?.length ?? 0) > 0 && (() => {
-              const pinnedIds = containers.__pinned__!
               const isOverPinned = overContainer === '__pinned__'
               return (
                 <section className={activeId ? (isOverPinned ? 'relative' : 'opacity-60') : ''}>
@@ -1050,49 +1051,9 @@ export function ProjectsView({
                       </span>
                     )}
                   </div>
-                  <SortableContext items={pinnedIds} strategy={verticalListSortingStrategy}>
-                    <div className={`flex flex-col gap-3 min-h-[8px] rounded-xl transition-colors duration-150 ${activeId && isOverPinned ? 'bg-accent/5 ring-1 ring-accent/20 -mx-2 px-2 py-2' : ''}`}>
-                      <AnimatePresence initial={false}>
-                        {pinnedIds.map((id) => {
-                          const entry = projectsById.get(id)
-                          if (!entry) return null
-                          return (
-                            <motion.div
-                              layout="position"
-                              key={id}
-                              transition={{ duration: 0.18 }}
-                            >
-                              <SortableProjectCard
-                                project={entry}
-                                disabled={dragDisabled}
-                                viewMode={viewMode}
-                                installedVersions={installed}
-                                categories={categories}
-                                categoriesEnabled={categoriesEnabled}
-                                launchWithConsole={settings.launch_with_console}
-                                onRemove={() => remove(entry.id, false)}
-                                onDelete={() => remove(entry.id, true)}
-                                onVersionChange={(tag) => updateVersion(entry.id, tag)}
-                                onCategoryChange={(category) => setCategory(entry.id, category)}
-                                onTogglePin={() => setPinned(entry.id, !entry.pinned)}
-                                onLaunchArgsChange={(args) => handleLaunchArgsChange(entry.id, args)}
-                                gitStatus={gitStatusMap[entry.path] ?? null}
-                                onGitAction={(action) => handleGitAction(entry.id, action)}
-                                onOpenProperties={() => setPropertiesProject(entry)}
-                                onShowGitSidebar={() => onShowGitSidebar?.(entry, gitStatusMap[entry.path] ?? null)}
-                                draggable={!dragDisabled}
-                                selected={selectedIds.has(entry.id)}
-                                onToggleSelect={() => toggleSelect(entry.id)}
-                                versionWarning={versionWarningMap[entry.id] ?? null}
-                                lastOpenedTimeFormat={settings.last_opened_time_format}
-                                lastOpenedDateFormat={settings.last_opened_date_format}
-                              />
-                            </motion.div>
-                          )
-                        })}
-                      </AnimatePresence>
-                    </div>
-                  </SortableContext>
+                  <div className={`transition-colors duration-150 ${activeId && isOverPinned ? 'bg-accent/5 ring-1 ring-accent/20 -mx-2 px-2 py-2 rounded-xl' : ''}`}>
+                    {renderCards('__pinned__')}
+                  </div>
                 </section>
               )
             })()}
