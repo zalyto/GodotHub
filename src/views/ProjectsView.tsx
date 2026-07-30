@@ -107,7 +107,7 @@ function SortableProjectCard({
         setNodeRef={setNodeRef}
         style={style}
         isDragging={isDragging}
-        viewMode={viewMode as any} // Corrected: Added 'as any' to bypass type check
+        viewMode={viewMode}
         dragHandleProps={{ ...attributes, ...listeners }}
         {...cardProps}
       />
@@ -1007,6 +1007,7 @@ export function ProjectsView({
         </div>
       ) : (
         <AnimatePresence mode="wait">
+
         <motion.div
           key="list"
           initial={{ opacity: 0, scale: 0.97 }}
@@ -1186,7 +1187,7 @@ export function ProjectsView({
             {draggedProject ? (
               <ProjectCard
                 project={draggedProject}
-                viewMode={viewMode as any} // Corrected: Added 'as any'
+                viewMode={viewMode}
                 installedVersions={installed}
                 categories={categories}
                 categoriesEnabled={categoriesEnabled}
@@ -1362,6 +1363,7 @@ export function ProjectsView({
           />
         )}
       </AnimatePresence>
+
 
       <AnimatePresence>
         {undoBatchData && (
